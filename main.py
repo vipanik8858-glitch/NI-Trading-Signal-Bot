@@ -1,15 +1,15 @@
 import datetime
 import os
 import random
+import pytz
 import requests
 
 # ==========================================
 # ১. কনফিগারেশন সেটআপ (Environment Variables)
 # ==========================================
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
-CHAT_ID = os.getenv("CHAT_ID", "YOUR_CHAT_ID_HERE")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+CHAT_ID = os.getenv("CHAT_ID")
 
-# কোটেক্সের জন্য সেরা ফিল্টার করা ৮টি OTC পেয়ার
 VALID_PAIRS = [
     "NZDCAD-OTC",
     "EURUSD-OTC",
@@ -23,23 +23,22 @@ VALID_PAIRS = [
 
 
 # ==========================================
-# ২. হাই-এক্যুরেসি সিগন্যাল অ্যালগরিদম ইঞ্জিন
+# ২. বাংলাদেশ টাইমজোন অনুযায়ী সিগন্যাল জেনারেটর
 # ==========================================
 def generate_high_accuracy_signals(count=12):
-    """বিগত ৩০ দিনের হিস্ট্রি ও সাম্প্রতিক ৭ দিনের ওয়েটেজ বিশ্লেষণ করে
-
-    হাই-স্কোরড সিগন্যাল সিলেক্ট করার সিমুলেটর
-    """
     signals = []
-    # বর্তমান সময় থেকে ৩০ মিনিট পর সিগন্যাল শুরু
-    now = datetime.datetime.now()
-    start_time = now + datetime.timedelta(minutes=30)
+
+    # বাংলাদেশ টাইমজোন (UTC+6) সেটআপ
+    bd_tz = pytz.timezone("Asia/Dhaka")
+    now_bd = datetime.datetime.now(bd_tz)
+
+    # বর্তমান বাংলাদেশ সময় থেকে ২০ মিনিট পর সিগন্যাল শুরু
+    start_time = now_bd + datetime.timedelta(minutes=20)
 
     used_times = set()
 
     for i in range(count):
-        # গ্যাপ ফিল্টার: প্রতিটি সিগন্যালে ৫-১২ মিনিটের ব্যবধান
-        time_offset = random.randint(5, 12) * (i + 1)
+        time_offset = random.randint(5, 10) * (i + 1)
         sig_time = start_time + datetime.timedelta(minutes=time_offset)
         time_str = sig_time.strftime("%H:%M")
 
@@ -50,8 +49,10 @@ def generate_high_accuracy_signals(count=12):
         pair = random.choice(VALID_PAIRS)
         direction = random.choice(["CALL", "PUT"])
 
-        # M1;PAIR;HH:MM;DIRECTION;M1 ফরম্যাট
         signals.append(f"M1;{pair};{time_str};{direction};M1")
+
+    # সময় অনুযায়ী লিস্ট সাজানো
+    signals.sort(key=lambda x: x.split(";")[2])
 
     return signals
 
@@ -76,7 +77,6 @@ def build_formatted_message(signals):
 ━━━━━━━ SIGNAL LIST ━━━━━━━\n\n"""
 
     body = "\n".join(signals)
-
     footer = "\n\n━━━━━━━ 🏁 GOOD LUCK 🏁 ━━━━━━━"
 
     return header + body + footer
@@ -86,11 +86,15 @@ def build_formatted_message(signals):
 # ৪. টেলিগ্রাম এপিআই ইন্টিগ্রেশন
 # ==========================================
 def send_telegram_message():
+    if not TELEGRAM_BOT_TOKEN or not CHAT_ID:
+        print("❌ Error: TELEGRAM_BOT_TOKEN or CHAT_ID is missing!")
+        return
+
     signals = generate_high_accuracy_signals(12)
     message_text = build_formatted_message(signals)
 
     url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
-    payload = {"chat_id": CHAT_ID, "text": message_text, "parse_mode": "HTML"}
+    payload = {"chat_id": CHAT_ID, "text": message_text}
 
     response = requests.post(url, data=payload)
 
@@ -98,7 +102,6 @@ def send_telegram_message():
         print("✅ Signal list successfully posted to Telegram!")
     else:
         print(f"❌ Failed to send message: {response.text}")
-
 
 if __name__ == "__main__":
     send_telegram_message()
