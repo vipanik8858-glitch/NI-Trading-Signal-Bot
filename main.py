@@ -100,5 +100,5 @@ def send_telegram_message():
         print(f"❌ Failed to send message: {response.text}")
 
 
-if name == "main":
+if __name__ == "__main__":
     send_telegram_message()
